@@ -41,6 +41,7 @@ In Claude cloud sessions Playwright and Chromium are preinstalled globally (`NOD
 ## Rules that are easy to break
 
 - **Two languages, Romanian first.** Every UI string goes in both `en` and `ro` in `js/i18n.js`; every library text is `{ en, ro }`. Tests fail otherwise. The app opens in Romanian unless the user picked English (`settings.langChosen`). Use the `romanian-text` skill for wording.
+- **Counts go through `tn(key, n)`** with a `<key>_one` string: Romanian says „1 copil”, „5 copii”, „20 de copii”. Never build „{n} copii” with `t()`.
 - **Escape everything** that goes into HTML with `esc()` (or `nl()` for multi-line). Views build strings with template literals.
 - **Save through `commit()` / `persist(true)`**, never `S.save()` directly. In club mode `persist` writes settings locally and queues a sync; `S.save` would leak club data into the one-device storage key.
 - **Text inputs bind on `input`, not `change`.** The `change` handler only runs `onBind` for checkboxes and selects. Handling text `change` (fired on blur) once redrew a list under the button being clicked, so the click was lost.

@@ -15,6 +15,7 @@ let status = 'idle'; // idle | syncing | synced | offline | error
 let pushTimer = null;
 let pullTimer = null;
 let busy = null;
+let lastSynced = null;
 
 /** Club mode is on when config.js switches it on and names a database. */
 export function isEnabled() {
@@ -98,7 +99,7 @@ export function saveCache() {
   const data = {};
   for (const k of KINDS) data[k] = state[k];
   try {
-    localStorage.setItem(cacheKey(), JSON.stringify({ data, snapshot, activeRunId: state.activeRunId || null }));
+    localStorage.setItem(cacheKey(), JSON.stringify({ data, snapshot, activeRunId: state.activeRunId || null, lastSynced }));
   } catch {
     /* storage full or blocked: the database still has everything */
   }
@@ -164,6 +165,7 @@ function useCache() {
   for (const k of KINDS) state[k] = cached?.data?.[k] || [];
   snapshot = cached?.snapshot || emptySnapshot();
   state.activeRunId = cached?.activeRunId || null;
+  lastSynced = cached?.lastSynced || null;
   state.seeded = true;
 }
 
@@ -187,6 +189,7 @@ export async function signOut() {
     /* ignore */
   }
   profile = null;
+  lastSynced = null;
   snapshot = emptySnapshot();
   try {
     const c = await client();
@@ -194,6 +197,18 @@ export async function signOut() {
   } catch {
     /* already signed out */
   }
+}
+
+/** When this phone last finished a full save and fetch with the club. */
+export function lastSyncedAt() {
+  return lastSynced;
+}
+
+/** How many local changes are not in the club yet. */
+export function pendingCount() {
+  if (!profile || !state || !isActive()) return 0;
+  const d = diff(state, snapshot, access().write);
+  return Object.values(d).reduce((n, k) => n + k.upserts.length + k.deletes.length, 0);
 }
 
 function access() {
@@ -243,6 +258,7 @@ export function sync() {
     try {
       await push();
       await pull();
+      lastSynced = Date.now();
       setStatus('synced');
       onSynced();
     } catch (e) {

@@ -54,7 +54,7 @@ These rules live in the database itself (`supabase/schema.sql`, row-level securi
 
 The admin creates accounts in the app: **Settings → Manage accounts**. Children and parents without an email get a username (for example `andrei.pop`). Accounts work straight away: the database makes them (`create_account` in `schema.sql`), so no confirmation email and no public sign-up are involved. Changing the role to *Switched off* removes all access at once. **New password** on an account sets a password for someone who forgot theirs.
 
-The app keeps a copy of the club data on each phone, so a session still runs at the pitch without signal; changes are sent when the connection comes back. A viewer's phone never receives players, attendance or notes. Signing out removes the club data from the phone.
+The app keeps a copy of the club data on each phone, so a session still runs at the pitch without signal; changes are sent when the connection comes back. The dot in the top bar shows the state (green saved, yellow saving, grey offline, red a problem); tap it to see how many changes wait on the phone, when it last saved to the club, and to sync now. A viewer's phone never receives players, attendance or notes. Signing out removes the club data from the phone.
 
 ### Setting up club mode (Supabase, free)
 

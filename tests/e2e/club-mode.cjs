@@ -241,7 +241,7 @@ async function until(fn, ms = 8000) {
 
 async function settled(page) {
   await page.waitForTimeout(1000);
-  await page.waitForFunction(() => document.getElementById('sync-badge')?.classList.contains('sync-synced'), null, { timeout: 10000 });
+  await page.waitForFunction(() => document.querySelector('#sync-badge .sync')?.classList.contains('sync-synced'), null, { timeout: 10000 });
 }
 
 const tabs = (page) => page.$$eval('.tab', (x) => x.map((e) => e.textContent.trim()));
@@ -384,14 +384,21 @@ const tabs = (page) => page.$$eval('.tab', (x) => x.map((e) => e.textContent.tri
     await A.page.click('.plan-card:has-text("U7 · Marți")');
     await A.page.evaluate(() => (window.__offline = true));
     await A.page.fill('#plan-name', 'U7 · Marți (offline)');
-    await A.page.waitForFunction(() => document.getElementById('sync-badge')?.classList.contains('sync-offline'), null, { timeout: 10000 });
+    await A.page.waitForFunction(() => document.querySelector('#sync-badge .sync')?.classList.contains('sync-offline'), null, { timeout: 10000 });
     check('offline edits are kept and the badge says offline', myPlan().data.name === 'U7 · Marți');
+    await A.page.click('#sync-badge');
+    const info = await A.page.textContent('#sync-info');
+    check('tapping the dot says the change waits on the phone', info.includes('Nu există conexiune') && info.includes('așteaptă pe telefon: 1'), info.replace(/\s+/g, ' ').trim());
+    await A.page.screenshot({ path: `${OUT}/c6-sync-offline.png` });
     await A.page.evaluate(() => {
       window.__offline = false;
       window.dispatchEvent(new Event('online'));
     });
     await settled(A.page);
     check('offline edit is sent when back online', myPlan().data.name === 'U7 · Marți (offline)');
+    const info2 = await A.page.textContent('#sync-info');
+    check('the open sync note updates to saved', info2.includes('Totul e salvat') && info2.includes('Ultima salvare în club'), info2.replace(/\s+/g, ' ').trim());
+    await A.page.click('#sync-info [data-act="sync-info"]');
 
     // ------------------------------------------------ admin sends the phone's old data to the club
     await A.page.evaluate(() => localStorage.setItem('royalclub.v1', JSON.stringify({ plans: [], players: [{ id: 'old-a', name: 'Vechi', number: '', group: '', about: '', archived: false, createdAt: 1 }], notes: [], runs: [], activities: [], settings: { lang: 'ro' } })));
@@ -401,9 +408,21 @@ const tabs = (page) => page.$$eval('.tab', (x) => x.map((e) => e.textContent.tri
     check('admin sends the phone’s old data to the club', db.players.some((p) => p.data.name === 'Vechi'));
     check('the phone remembers it was sent', (await A.page.textContent('#device-card')).includes('Trimise în club'));
 
-    // ------------------------------------------------ admin switches the coach off
-    await A.page.click('[data-to="options"]');
+    // ------------------------------------------------ a longer list: search and groups
+    for (const [n, l] of [['Mărioara Pop', 'marioara'], ['Dan Ilie', 'dan.ilie'], ['Elena Radu', 'elena'], ['Vlad Toma', 'vlad'], ['Ioana Matei', 'ioana']]) {
+      db.invites.push({ email: `${l}@cont.royalclub.ro`, role: 'viewer', name: n });
+      createUser(`${l}@cont.royalclub.ro`, 'parola-parinte');
+    }
     await A.page.click('[data-to="accounts"]');
+    await A.page.waitForSelector('#acc-q');
+    check('with many accounts the list comes first, the form opens on demand', (await A.page.$('form[data-form="new-account"]')) === null && (await A.page.$('#open-new-account')) !== null);
+    check('the account list is fresh and grouped by role', (await A.page.$$('.acc-row')).length === 8 && (await A.page.textContent('#acc-list')).includes('Vizitator (jucător sau părinte) · 6'));
+    await A.page.fill('#acc-q', 'mario');
+    check('searching finds a name with diacritics', (await A.page.$$eval('#acc-list .acc-row', (r) => r.map((x) => x.textContent))).join('|').includes('Mărioara') && (await A.page.$$('#acc-list .acc-row')).length === 1);
+    await A.page.screenshot({ path: `${OUT}/c7-account-search.png` });
+    await A.page.fill('#acc-q', '');
+
+    // ------------------------------------------------ admin switches the coach off
     await A.page.waitForSelector('.acc-row:has-text("Ana")');
     await A.page.selectOption('.acc-row:has-text("Ana") select', 'disabled');
     await A.page.waitForTimeout(300);

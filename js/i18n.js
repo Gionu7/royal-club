@@ -54,6 +54,9 @@ export const STRINGS = {
     browseLibrary: 'Browse library',
     addPlayers: 'Add players',
     rosterCount: '{n} players on the roster',
+    rosterCount_one: '1 player on the roster',
+    playersCount: '{n} players',
+    playersCount_one: '1 player',
 
     // plans
     plans: 'Session plans',
@@ -161,6 +164,7 @@ export const STRINGS = {
     saveNote: 'Save note',
     noteSaved: 'Note saved for {name}',
     notesCount: '{n} notes',
+    notesCount_one: '1 note',
     reflection: 'How did it go?',
     reflectionHint: 'What worked, what to change next time.',
     finishTitle: 'Session finished',
@@ -277,11 +281,21 @@ export const STRINGS = {
     sync_offline: 'Offline: changes are kept on this phone',
     sync_error: 'Could not save to the club',
     sync_idle: 'Club database',
+    syncInfo_synced: 'Everything is saved in the club.',
+    syncInfo_syncing: 'Saving to the club…',
+    syncInfo_offline: 'No connection. The app keeps working with the data on this phone.',
+    syncInfo_error: 'The club database did not take the last save. Try again; if it keeps happening, tell the admin.',
+    syncInfo_idle: 'Connecting to the club…',
+    syncPending: 'Changes waiting on this phone: {n}. They are sent by themselves when the connection is back.',
+    syncLast: 'Last saved in the club: {when}',
+    syncNever: 'Nothing saved in the club from this phone yet.',
+    syncNow: 'Sync now',
     open: 'Open',
     viewOnly: 'View only',
     uploadLocal: 'Upload this device’s data to the club',
     uploadLocalHint: 'This phone kept plans, players or notes from the time the app ran without accounts. Send them to the club so everyone can use them. Nothing in the club is overwritten by an older copy.',
     uploaded: '{n} items added or updated in the club',
+    uploaded_one: '1 item added or updated in the club',
     deviceTitle: 'Data on this phone',
     deviceHandOver: 'This phone kept sessions, notes or players from the time the app ran without accounts. Save them as a file and send it to the club admin, who adds it to the club in Settings → Backup.',
     deviceSent: 'Sent to the club on {date}.',
@@ -296,6 +310,8 @@ export const STRINGS = {
     hidePassword: 'Hide',
     copyCredentials: 'Copy login details',
     credLogin: 'Username',
+    accountSearch: 'Find an account (name or username)',
+    accountNone: 'No account matches.',
     credentialsText: 'Royal Club, account for {name}\nOpen: {site}\nUsername: {login}\nPassword: {password}\nYou can change the password in Settings.',
     cloudBackupHint: 'The club database keeps everything. A backup file is still useful before big changes. Restoring adds the file’s items to the club without removing anything.',
     connecting: 'Connecting to the club…',
@@ -378,6 +394,9 @@ export const STRINGS = {
     browseLibrary: 'Deschide biblioteca',
     addPlayers: 'Adaugă copii',
     rosterCount: '{n} copii în lot',
+    rosterCount_one: '1 copil în lot',
+    playersCount: '{n} copii',
+    playersCount_one: '1 copil',
 
     plans: 'Planuri de antrenament',
     pastSessions: 'Antrenamente ținute',
@@ -481,6 +500,7 @@ export const STRINGS = {
     saveNote: 'Salvează notița',
     noteSaved: 'Notiță salvată pentru {name}',
     notesCount: '{n} notițe',
+    notesCount_one: '1 notiță',
     reflection: 'Cum a mers?',
     reflectionHint: 'Ce a mers bine, ce schimbi data viitoare.',
     finishTitle: 'Antrenament încheiat',
@@ -593,11 +613,21 @@ export const STRINGS = {
     sync_offline: 'Fără conexiune: modificările rămân pe telefon',
     sync_error: 'Nu s-a putut salva în club',
     sync_idle: 'Baza de date a clubului',
+    syncInfo_synced: 'Totul e salvat în club.',
+    syncInfo_syncing: 'Se salvează în club…',
+    syncInfo_offline: 'Nu există conexiune. Aplicația merge mai departe cu datele de pe telefon.',
+    syncInfo_error: 'Baza de date a clubului nu a primit ultima salvare. Încearcă din nou; dacă se repetă, anunță administratorul.',
+    syncInfo_idle: 'Se conectează la club…',
+    syncPending: 'Modificări care așteaptă pe telefon: {n}. Se trimit singure când revine conexiunea.',
+    syncLast: 'Ultima salvare în club: {when}',
+    syncNever: 'Încă nu s-a salvat nimic în club de pe acest telefon.',
+    syncNow: 'Sincronizează acum',
     open: 'Deschide',
     viewOnly: 'Doar vizualizare',
     uploadLocal: 'Trimite în club datele de pe acest dispozitiv',
     uploadLocalHint: 'Telefonul a păstrat planuri, copii sau notițe din perioada în care aplicația mergea fără conturi. Trimite-le în club ca să le poată folosi toți. O copie mai veche nu înlocuiește nimic din club.',
     uploaded: '{n} elemente adăugate sau actualizate în club',
+    uploaded_one: '1 element adăugat sau actualizat în club',
     deviceTitle: 'Date de pe acest telefon',
     deviceHandOver: 'Telefonul a păstrat antrenamente, notițe sau copii din perioada în care aplicația mergea fără conturi. Salvează-le într-un fișier și trimite-l administratorului clubului; el le adaugă în club din Setări → Copie de siguranță.',
     deviceSent: 'Trimise în club pe {date}.',
@@ -612,6 +642,8 @@ export const STRINGS = {
     hidePassword: 'Ascunde',
     copyCredentials: 'Copiază datele de cont',
     credLogin: 'Utilizator',
+    accountSearch: 'Caută un cont (nume sau utilizator)',
+    accountNone: 'Niciun cont nu se potrivește.',
     credentialsText: 'Royal Club, cont pentru {name}\nDeschide: {site}\nUtilizator: {login}\nParolă: {password}\nParola se poate schimba din Setări.',
     cloudBackupHint: 'Baza de date a clubului păstrează totul. O copie de siguranță e totuși utilă înainte de schimbări mari. Restaurarea adaugă în club elementele din fișier, fără să șteargă nimic.',
     connecting: 'Se conectează la club…',
@@ -647,7 +679,7 @@ let lang = 'ro';
 
 export function setLang(l) {
   lang = STRINGS[l] ? l : 'en';
-  document.documentElement.lang = lang;
+  if (typeof document !== 'undefined') document.documentElement.lang = lang;
 }
 
 export function getLang() {
@@ -667,6 +699,22 @@ export function t(key, vars) {
   let s = STRINGS[lang][key] ?? STRINGS.en[key] ?? key;
   if (vars) for (const k in vars) s = s.replaceAll(`{${k}}`, vars[k]);
   return s;
+}
+
+/**
+ * A count with its noun: the "<key>_one" string for 1, and in Romanian "de"
+ * before the noun from 20 on (20 de copii, 101 copii, 120 de copii).
+ */
+export function tn(key, n, vars = {}) {
+  const one = n === 1 && (STRINGS[lang][key + '_one'] ?? STRINGS.en[key + '_one']);
+  let s = one ? t(key + '_one', vars) : t(key, { ...vars, n });
+  if (!one && lang === 'ro' && roDe(n)) s = s.replace(`${n} `, `${n} de `);
+  return s;
+}
+
+function roDe(n) {
+  const r = Math.abs(n) % 100;
+  return n !== 0 && (r === 0 || r >= 20);
 }
 
 /** Pick the current language from a {en, ro} value; plain strings pass through. */

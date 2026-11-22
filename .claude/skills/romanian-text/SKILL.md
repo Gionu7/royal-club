@@ -11,6 +11,7 @@ The club is Romanian; the app opens in Romanian unless the user picked English i
 - Library, templates and reminders: `{ en, ro }` objects (`js/library.js`, `js/library-more.js`). Skill tags: English keys with Romanian names in `SKILL_RO`.
 - Static text in `index.html` and `manifest.webmanifest` is Romanian.
 - Text coaches type themselves is stored as typed. Don't translate user data.
+- Counts: write `{n} copii` plus a `rosterCount_one`-style string for 1 („1 copil”) and show it with `tn(key, n)`, which adds „de” from 20 on („20 de copii”, „101 copii”).
 
 ## Style
 

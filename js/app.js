@@ -1,4 +1,4 @@
-import { t, tx, txList, setLang, getLang, LANGS } from './i18n.js';
+import { t, tn, tx, txList, setLang, getLang, LANGS } from './i18n.js';
 import { CATEGORIES, AGE_GROUPS, TEMPLATES, ageOf, agesLabel, tipsFor, skillText } from './library.js';
 import { renderDiagram, legendSwatch } from './diagram.js';
 import * as S from './store.js';
@@ -88,6 +88,11 @@ function persistRoute() {
 
 function go(name, id = null, { replace = false } = {}) {
   if (name !== 'accounts') ui.credentials = null;
+  else {
+    ui.accounts = null; // fresh list on every visit
+    ui.newAccOpen = undefined;
+  }
+  ui.syncInfo = false;
   route = { name, id };
   ui.sheet = null;
   ui.confirm = null;
@@ -231,6 +236,21 @@ function confirmButton(key, label, act, attrs = '') {
 
 // ---------------------------------------------------------------- shell
 
+function syncWhen(ts) {
+  return new Date(ts).toDateString() === new Date().toDateString() ? fmtTime(ts) : `${fmtDate(ts)}, ${fmtTime(ts)}`;
+}
+
+/** The sync dot explained: state, changes waiting on the phone, last save. */
+function syncInfoHtml() {
+  const st = Cloud.getStatus();
+  const n = Cloud.pendingCount();
+  const last = Cloud.lastSyncedAt();
+  return `<p><b>${esc(t('syncInfo_' + st))}</b></p>
+    ${n && st !== 'syncing' ? `<p>${esc(t('syncPending', { n }))}</p>` : ''}
+    <p class="muted sm">${esc(last ? t('syncLast', { when: syncWhen(last) }) : t('syncNever'))}</p>
+    <div class="row gap"><button class="btn sm primary" data-act="sync-now" ${st === 'syncing' ? 'disabled' : ''}>${icon('reset')}${esc(t('syncNow'))}</button><button class="btn sm ghost" data-act="sync-info">${esc(t('close'))}</button></div>`;
+}
+
 function shell(content, { title = '', backTo = null } = {}) {
   const sec = SECTIONS[route.name];
   const tabs = [
@@ -245,12 +265,13 @@ function shell(content, { title = '', backTo = null } = {}) {
     <div class="wrap topbar-in">
       <button class="brand" data-act="nav" data-to="today">${CREST}<span><b>${esc(t('appName'))}</b><small>${esc(t('tagline'))}</small></span></button>
       <div class="top-actions">
-        ${CLUB ? `<span class="sync sync-${Cloud.getStatus()}" id="sync-badge" role="status" title="${esc(t('sync_' + Cloud.getStatus()))}" aria-label="${esc(t('sync_' + Cloud.getStatus()))}"></span>` : ''}
+        ${CLUB ? `<button class="sync-btn" id="sync-badge" data-act="sync-info" aria-expanded="${!!ui.syncInfo}" title="${esc(t('sync_' + Cloud.getStatus()))}" aria-label="${esc(t('sync_' + Cloud.getStatus()))}"><span class="sync sync-${Cloud.getStatus()}"></span></button>` : ''}
         ${live && route.name !== 'run' ? `<button class="live-pill" data-act="resume">${icon('whistle')}<span>${esc(t('resumeSession'))}</span></button>` : ''}
         <button class="icon-btn ${sec === 'options' ? 'on' : ''}" data-act="nav" data-to="options" aria-label="${esc(t('navOptions'))}">${icon('options')}</button>
       </div>
     </div>
   </header>
+  ${CLUB && ui.syncInfo ? `<div class="sync-info card" id="sync-info" role="status">${syncInfoHtml()}</div>` : ''}
   <main class="wrap main">
     ${backTo ? `<button class="back-link" data-act="nav" data-to="${backTo[0]}" ${backTo[2] ? `data-id="${esc(backTo[2])}"` : ''}>${icon('back')}${esc(backTo[1])}</button>` : ''}
     ${title ? `<h1 class="page-title">${esc(title)}</h1>` : ''}
@@ -323,7 +344,7 @@ function viewToday() {
       <div class="quick-grid">
         ${can('editPlans') ? `<button class="quick-btn" data-act="new-plan">${icon('plus')}<span>${esc(t('newPlan'))}</span></button>` : `<button class="quick-btn" data-act="nav" data-to="plans">${icon('plans')}<span>${esc(t('plans'))}</span></button>`}
         <button class="quick-btn" data-act="nav" data-to="library">${icon('library')}<span>${esc(t('browseLibrary'))}</span></button>
-        ${can('viewPlayers') ? `<button class="quick-btn" data-act="nav" data-to="players">${icon('players')}<span>${roster ? esc(t('rosterCount', { n: roster })) : esc(t('addPlayers'))}</span></button>` : ''}
+        ${can('viewPlayers') ? `<button class="quick-btn" data-act="nav" data-to="players">${icon('players')}<span>${roster ? esc(tn('rosterCount', roster)) : esc(t('addPlayers'))}</span></button>` : ''}
       </div>
     </section>
     ${
@@ -343,7 +364,7 @@ function runList(runs) {
       const notes = S.runNotes(state, r.id).length;
       const mins = Math.round((r.endedAt - r.startedAt) / 60000);
       return `<li><button class="list-row" data-act="nav" data-to="summary" data-id="${r.id}">
-        <span class="lr-main"><b>${esc(r.planName || t('untitled'))}</b><small>${esc(fmtDate(r.startedAt))} · ${mins} ${esc(t('min'))}${r.attendanceTaken ? ` · ${r.attendance.length} ${esc(t('players').toLowerCase())}` : ''}${notes ? ` · ${esc(t('notesCount', { n: notes }))}` : ''}</small></span>
+        <span class="lr-main"><b>${esc(r.planName || t('untitled'))}</b><small>${esc(fmtDate(r.startedAt))} · ${mins} ${esc(t('min'))}${r.attendanceTaken ? ` · ${esc(tn('playersCount', r.attendance.length))}` : ''}${notes ? ` · ${esc(tn('notesCount', notes))}` : ''}</small></span>
         ${icon('next', 'chev')}</button></li>`;
     })
     .join('')}</ul>`;
@@ -753,7 +774,7 @@ function viewPlayers() {
           const at = S.attendanceFor(state, p.id);
           return `<li><button class="list-row" data-act="nav" data-to="player" data-id="${p.id}">
             <span class="avatar">${esc(p.number || initials(p.name))}</span>
-            <span class="lr-main"><b>${esc(p.name)}</b><small>${at.total ? esc(t('attended', { n: at.attended, total: at.total })) : ''}${at.total && n ? ' · ' : ''}${n ? esc(t('notesCount', { n })) : ''}</small></span>
+            <span class="lr-main"><b>${esc(p.name)}</b><small>${at.total ? esc(t('attended', { n: at.attended, total: at.total })) : ''}${at.total && n ? ' · ' : ''}${n ? esc(tn('notesCount', n)) : ''}</small></span>
             ${icon('next', 'chev')}</button></li>`;
         })
         .join('')}</ul>`
@@ -854,6 +875,7 @@ function viewOptions() {
       <h2 class="section-title">${esc(t('account'))}</h2>
       <p><b>${esc(me.name || Cloud.shownLogin(me.email))}</b><br><span class="muted">${esc(Cloud.shownLogin(me.email))} · ${esc(t('role_' + me.role))}</span></p>
       <p class="muted sm">${esc(t('roleHelp_' + me.role))}</p>
+      <p class="sm">${esc(Cloud.lastSyncedAt() ? t('syncLast', { when: syncWhen(Cloud.lastSyncedAt()) }) : t('syncNever'))}</p>
       <div class="row gap wrap-row">
         ${can('accounts') ? `<button class="btn primary" data-act="nav" data-to="accounts">${icon('players')}${esc(t('manageAccounts'))}</button>` : ''}
         <button class="btn" data-act="toggle-password">${esc(t('changePassword'))}</button>
@@ -1319,16 +1341,25 @@ function viewBlocked() {
 
 const ROLES = ['admin', 'coach', 'viewer', 'pending', 'disabled'];
 
+function sortedPeople(data) {
+  return (data?.people || []).slice().sort((a, b) => ROLES.indexOf(a.role) - ROLES.indexOf(b.role) || (a.name || a.email).localeCompare(b.name || b.email, 'ro'));
+}
+
 function viewAccounts() {
   const data = ui.accounts;
   const me = Cloud.getProfile();
   if (!data && !ui.accountsLoading) loadAccounts();
-  const people = (data?.people || []).slice().sort((a, b) => ROLES.indexOf(a.role) - ROLES.indexOf(b.role) || (a.name || a.email).localeCompare(b.name || b.email));
+  const people = sortedPeople(data);
+  // The form is open while the club has few accounts; later it folds away so the list comes first.
+  const many = people.length > 2;
+  const formOpen = ui.newAccOpen ?? !many;
   return shell(
     `
     <p class="muted">${esc(t('accountsHint'))}</p>
-    <form class="card form-card" data-form="new-account" novalidate>
-      <h2 class="section-title">${esc(t('newAccount'))}</h2>
+    ${
+      formOpen
+        ? `<form class="card form-card" data-form="new-account" novalidate>
+      <div class="row between"><h2 class="section-title">${esc(t('newAccount'))}</h2>${many ? `<button class="btn sm ghost" type="button" data-act="toggle-new-account">${esc(t('close'))}</button>` : ''}</div>
       <div class="field-row">
         <label class="field"><span>${esc(t('accountName'))}</span><input id="acc-name" name="name" autocomplete="off"></label>
         <label class="field"><span>${esc(t('accountLogin'))}</span><input id="acc-login" name="login" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
@@ -1340,13 +1371,39 @@ function viewAccounts() {
       ${ui.accountMsg ? `<p class="${ui.accountMsg.ok ? 'notice' : 'error'}" role="status">${esc(ui.accountMsg.text)}</p>` : ''}
       ${ui.credentials && !ui.credentials.forId ? credentialsBlock() : ''}
       <div><button class="btn primary" type="submit" ${ui.accountBusy ? 'disabled' : ''}>${icon('plus')}${esc(t('createAccount'))}</button></div>
-    </form>
+    </form>`
+        : `${ui.accountMsg ? `<p class="${ui.accountMsg.ok ? 'notice' : 'error'}" role="status">${esc(ui.accountMsg.text)}</p>` : ''}<div><button class="btn primary" data-act="toggle-new-account" id="open-new-account">${icon('plus')}${esc(t('newAccount'))}</button></div>`
+    }
     <h2 class="section-title">${esc(t('accounts'))}${data ? ` · ${people.length}` : ''}</h2>
+    ${data && people.length > 6 ? `<label class="field wide acc-search"><span>${esc(t('accountSearch'))}</span><input id="acc-q" type="search" data-bind="acc-q" value="${esc(ui.accQ || '')}" autocomplete="off" autocapitalize="none" spellcheck="false"></label>` : ''}
+    ${data ? `<div id="acc-list">${accountsList(people, me)}</div>` : `<p class="muted">${esc(t('connecting'))}</p>`}
     ${
-      data
-        ? `<ul class="list">${people
-            .map(
-              (p) => `<li class="acc-row">
+      data?.invites?.length
+        ? `<h2 class="section-title">${esc(t('pendingInvites'))}</h2><ul class="list">${data.invites
+            .map((i) => `<li class="acc-row"><span class="lr-main"><b>${esc(i.name || Cloud.shownLogin(i.email))}</b><small>${esc(Cloud.shownLogin(i.email))} · ${esc(t('role_' + i.role))}</small></span><button class="btn sm ghost" data-act="cancel-invite" data-email="${esc(i.email)}">${esc(t('cancelInvite'))}</button></li>`)
+            .join('')}</ul>`
+        : ''
+    }
+  `,
+    { title: t('accounts'), backTo: ['options', t('navOptions')] },
+  );
+}
+
+/** Accounts grouped by role, filtered by the search box (name or login, without diacritics). */
+function accountsList(people, me) {
+  const fold = (x) => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const q = fold(ui.accQ).trim();
+  const shown = q ? people.filter((p) => fold(p.name).includes(q) || fold(Cloud.shownLogin(p.email)).includes(q)) : people;
+  if (!shown.length) return `<p class="muted">${esc(t('accountNone'))}</p>`;
+  return ROLES.map((r) => {
+    const group = shown.filter((p) => p.role === r);
+    if (!group.length) return '';
+    return `<h3 class="acc-group">${esc(t('role_' + r))} · ${group.length}</h3><ul class="list">${group.map((p) => accountRow(p, me)).join('')}</ul>`;
+  }).join('');
+}
+
+function accountRow(p, me) {
+  return `<li class="acc-row">
         <span class="avatar">${esc(initials(p.name || p.email))}</span>
         <span class="lr-main"><b>${esc(p.name || Cloud.shownLogin(p.email))}${p.id === me?.id ? ` <small>(${esc(t('you'))})</small>` : ''}</b><small>${esc(Cloud.shownLogin(p.email))}</small></span>
         <select class="role-select" id="role-${p.id}" data-bind="account-role" data-id="${p.id}" aria-label="${esc(t('accountRole'))}" ${p.id === me?.id ? 'disabled' : ''}>${ROLES.map((r) => `<option value="${r}" ${p.role === r ? 'selected' : ''}>${esc(t('role_' + r))}</option>`).join('')}</select>
@@ -1363,21 +1420,7 @@ function viewAccounts() {
               ? `<div class="set-pw">${credentialsBlock()}</div>`
               : ''
         }
-      </li>`,
-            )
-            .join('')}</ul>`
-        : `<p class="muted">${esc(t('connecting'))}</p>`
-    }
-    ${
-      data?.invites?.length
-        ? `<h2 class="section-title">${esc(t('pendingInvites'))}</h2><ul class="list">${data.invites
-            .map((i) => `<li class="acc-row"><span class="lr-main"><b>${esc(i.name || Cloud.shownLogin(i.email))}</b><small>${esc(Cloud.shownLogin(i.email))} · ${esc(t('role_' + i.role))}</small></span><button class="btn sm ghost" data-act="cancel-invite" data-email="${esc(i.email)}">${esc(t('cancelInvite'))}</button></li>`)
-            .join('')}</ul>`
-        : ''
-    }
-  `,
-    { title: t('accounts'), backTo: ['options', t('navOptions')] },
-  );
+      </li>`;
 }
 
 async function loadAccounts() {
@@ -2003,7 +2046,7 @@ const actions = {
     }
     commit();
     render();
-    toast(t('uploaded', { n }));
+    toast(tn('uploaded', n));
   },
   'export-device'() {
     const text = S.exportData(S.loadDeviceData() || S.emptyState(getLang()));
@@ -2013,6 +2056,19 @@ const actions = {
   'copy-device'() {
     ui.deviceText = S.exportData(S.loadDeviceData() || S.emptyState(getLang()));
     copyText(ui.deviceText, 'device-out');
+  },
+  'toggle-new-account'() {
+    const many = (ui.accounts?.people || []).length > 2;
+    ui.newAccOpen = !(ui.newAccOpen ?? !many);
+    render();
+    if (ui.newAccOpen) document.getElementById('acc-name')?.focus();
+  },
+  'sync-info'() {
+    ui.syncInfo = !ui.syncInfo;
+    render();
+  },
+  'sync-now'() {
+    Cloud.sync();
   },
   'toggle-set-password'(el) {
     ui.pwFor = ui.pwFor === el.dataset.id ? null : el.dataset.id;
@@ -2094,7 +2150,7 @@ function importBackup(text) {
       const n = S.mergeInto(state, S.parseBackup(text, getLang()));
       commit();
       go('today', null, { replace: true });
-      toast(t('uploaded', { n }));
+      toast(tn('uploaded', n));
     } catch {
       toast(t('importBad'));
     }
@@ -2173,6 +2229,13 @@ const binds = {
       },
       (e) => toast(e.message || String(e)),
     );
+    return false;
+  },
+  'acc-q'(el) {
+    ui.accQ = el.value;
+    const list = document.getElementById('acc-list');
+    const data = ui.accounts;
+    if (list && data) list.innerHTML = accountsList(sortedPeople(data), Cloud.getProfile());
     return false;
   },
   'lib-q'(el) {
@@ -2302,6 +2365,7 @@ async function doCreateAccount(form) {
   }
   ui.accountBusy = true;
   ui.credentials = null;
+  ui.newAccOpen = true; // stay open for the next account
   render();
   try {
     const res = await Cloud.createAccount(vals);
@@ -2426,9 +2490,11 @@ const cloudHandlers = {
   onStatus: (st) => {
     const el = document.getElementById('sync-badge');
     if (!el) return;
-    el.className = `sync sync-${st}`;
+    el.querySelector('.sync').className = `sync sync-${st}`;
     el.title = t('sync_' + st);
     el.setAttribute('aria-label', t('sync_' + st));
+    const info = document.getElementById('sync-info');
+    if (info) info.innerHTML = syncInfoHtml();
   },
 };
 

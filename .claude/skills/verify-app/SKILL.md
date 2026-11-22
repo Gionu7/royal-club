@@ -15,7 +15,7 @@ npm start                     # in the background; the browser tests need http:/
 node tests/e2e/single-device.cjs   # one coach, no club database: build, run, notes, finish, reload, RO dark, desktop
 node tests/e2e/features.cjs        # age filter, templates, custom ages, print → PDFs in e2e-shots/features/
 node tests/e2e/romanian.cjs        # every screen and activity in Romanian ("start" is allowed)
-node tests/e2e/club-mode.cjs       # admin, coach, parent in three browsers against a fake Supabase (37 checks)
+node tests/e2e/club-mode.cjs       # admin, coach, parent in three browsers against a fake Supabase (42 checks)
 npm run e2e:real                   # real supabase-js + the real project: login screen, wrong password refused
 ```
 
