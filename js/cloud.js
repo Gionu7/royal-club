@@ -10,6 +10,7 @@ let snapshot = emptySnapshot();
 let state = null;
 let onData = () => {};
 let onStatus = () => {};
+let onSynced = () => {};
 let status = 'idle'; // idle | syncing | synced | offline | error
 let pushTimer = null;
 let pullTimer = null;
@@ -127,6 +128,7 @@ export async function start(appState, handlers = {}) {
   state = appState;
   onData = handlers.onData || onData;
   onStatus = handlers.onStatus || onStatus;
+  onSynced = handlers.onSynced || onSynced;
   const c = await client();
   const { data } = await c.auth.getSession();
   const user = data?.session?.user;
@@ -242,6 +244,7 @@ export function sync() {
       await push();
       await pull();
       setStatus('synced');
+      onSynced();
     } catch (e) {
       setStatus(isNetworkError(e) ? 'offline' : 'error');
     }
@@ -320,17 +323,30 @@ export async function setName(id, name) {
 }
 
 /**
- * Creates a login for someone else. Records the role first (invite), then signs
- * the account up with a separate client so the admin stays logged in.
- * Returns {login, needsConfirm}.
+ * Creates a login for someone else, ready to use straight away. The database
+ * function create_account (supabase/schema.sql) does it, so no confirmation
+ * email or public sign-up is needed. Returns {login, existed}.
  */
 export async function createAccount({ name, login, password, role: newRole }) {
   const email = toLogin(login);
   if (!email) throw new Error('login');
   const c = await client();
+  const { data, error } = await c.rpc('create_account', { p_login: email, p_password: password, p_name: name, p_role: newRole });
+  if (!error) return { login: shownLogin(email), existed: Boolean(data?.existed) };
+  if (!isMissingFunction(error)) throw error;
+  return signUpAccount(c, { email, name, password, newRole });
+}
+
+/** create_account is missing until schema.sql is run again: the old way, by sign-up. */
+function isMissingFunction(error) {
+  return error?.code === 'PGRST202' || /could not find the function/i.test(error?.message || '');
+}
+
+async function signUpAccount(c, { email, name, password, newRole }) {
   const inv = await c.from('invites').upsert({ email, name, role: newRole });
   if (inv.error) throw inv.error;
   const createClient = await lib();
+  // A second client, so the admin stays logged in.
   const side = createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'royalclub.side' },
   });
@@ -348,6 +364,13 @@ export async function createAccount({ name, login, password, role: newRole }) {
     throw error;
   }
   return { login: shownLogin(email), needsConfirm: !data?.session };
+}
+
+/** Admin: a new password for someone else's account. */
+export async function setPassword(id, password) {
+  const c = await client();
+  const { error } = await c.rpc('set_password', { p_user: id, p_password: password });
+  if (error) throw isMissingFunction(error) ? Object.assign(new Error('schema'), { code: 'schema' }) : error;
 }
 
 export async function cancelInvite(email) {

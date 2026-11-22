@@ -1280,7 +1280,8 @@ function viewLogin() {
       <label class="field wide"><span>${esc(t('password'))}</span><input id="login-pw" name="password" type="password" autocomplete="current-password" required></label>
       ${ui.loginError ? `<p class="error" role="alert">${esc(ui.loginError)}</p>` : ''}
       <button class="btn primary lg" type="submit" ${ui.loggingIn ? 'disabled' : ''}>${esc(ui.loggingIn ? t('signingIn') : t('signIn'))}</button>
-    </form>`);
+    </form>
+    <p class="muted sm">${esc(t('loginForgot'))}</p>`);
 }
 
 function viewBlocked() {
@@ -1326,6 +1327,18 @@ function viewAccounts() {
         <span class="avatar">${esc(initials(p.name || p.email))}</span>
         <span class="lr-main"><b>${esc(p.name || Cloud.shownLogin(p.email))}${p.id === me?.id ? ` <small>(${esc(t('you'))})</small>` : ''}</b><small>${esc(Cloud.shownLogin(p.email))}</small></span>
         <select class="role-select" id="role-${p.id}" data-bind="account-role" data-id="${p.id}" aria-label="${esc(t('accountRole'))}" ${p.id === me?.id ? 'disabled' : ''}>${ROLES.map((r) => `<option value="${r}" ${p.role === r ? 'selected' : ''}>${esc(t('role_' + r))}</option>`).join('')}</select>
+        ${p.id === me?.id ? '' : `<button class="btn sm ghost" data-act="toggle-set-password" data-id="${p.id}" aria-expanded="${ui.pwFor === p.id}">${esc(t('setPassword'))}</button>`}
+        ${
+          ui.pwFor === p.id
+            ? `<form class="set-pw" data-form="set-password" data-id="${p.id}" data-name="${esc(p.name || Cloud.shownLogin(p.email))}" novalidate>
+          <label class="field grow"><span>${esc(t('newPasswordFor', { name: p.name || Cloud.shownLogin(p.email) }))}</span><input id="set-pw-${p.id}" name="password" type="text" minlength="8" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+          <button class="btn primary self-end" type="submit" ${ui.accountBusy ? 'disabled' : ''}>${esc(t('save'))}</button>
+          ${ui.pwMsg ? `<p class="${ui.pwMsg.ok ? 'notice' : 'error'} wide" role="status">${esc(ui.pwMsg.text)}</p>` : ''}
+        </form>`
+            : ui.pwDone?.id === p.id
+              ? `<p class="notice set-pw" role="status">${esc(ui.pwDone.text)}</p>`
+              : ''
+        }
       </li>`,
             )
             .join('')}</ul>`
@@ -1971,6 +1984,13 @@ const actions = {
     render();
     toast(t('uploaded', { n }));
   },
+  'toggle-set-password'(el) {
+    ui.pwFor = ui.pwFor === el.dataset.id ? null : el.dataset.id;
+    ui.pwMsg = null;
+    ui.pwDone = null;
+    render();
+    if (ui.pwFor) document.getElementById('set-pw-' + ui.pwFor)?.focus();
+  },
   async 'cancel-invite'(el) {
     try {
       await Cloud.cancelInvite(el.dataset.email);
@@ -2138,6 +2158,7 @@ document.addEventListener('submit', (e) => {
   if (form.dataset.form === 'activity') saveDraft();
   if (form.dataset.form === 'login') doLogin(form);
   if (form.dataset.form === 'new-account') doCreateAccount(form);
+  if (form.dataset.form === 'set-password') doSetPassword(form);
   if (form.dataset.form === 'password') {
     const pw = form.elements.password.value;
     if (pw.length < 8) return toast(t('passwordShort'));
@@ -2193,7 +2214,8 @@ async function doLogin(form) {
     go('today', null, { replace: true });
   } catch (e) {
     ui.loggingIn = false;
-    ui.loginError = /fetch|network/i.test(e?.message || '') ? t('loginOffline') : t('loginFailed');
+    const msg = e?.message || '';
+    ui.loginError = /fetch|network/i.test(msg) ? t('loginOffline') : e?.code === 'email_not_confirmed' || /not confirmed/i.test(msg) ? t('loginUnconfirmed') : t('loginFailed');
     render();
     const id = document.getElementById('login-id');
     if (id) id.value = login;
@@ -2216,7 +2238,39 @@ async function doCreateAccount(form) {
     ui.accountMsg = { ok: true, text: t(res.existed ? 'accountExisted' : res.needsConfirm ? 'accountNeedsConfirm' : 'accountCreated', { login: res.login }) };
     ui.accounts = null;
   } catch (e) {
-    ui.accountMsg = { ok: false, text: t('accountFailed', { msg: e.message || String(e) }) };
+    ui.accountMsg = { ok: false, text: accountError(e) };
+  }
+  ui.accountBusy = false;
+  render();
+}
+
+/** Database and sign-up errors, in words an admin can act on. */
+function accountError(e) {
+  const msg = e?.message || String(e);
+  if (/fetch|network/i.test(msg)) return t('noConnection');
+  if (/too short/i.test(msg)) return t('passwordShort');
+  if (/invalid login|invalid format|email address/i.test(msg) && !/confirm/i.test(msg)) return t('accountLoginInvalid');
+  if (/own account/i.test(msg)) return t('accountIsYou');
+  if (e?.code === 'schema' || /confirmation email|rate limit|signups not allowed|sign ?ups? (are )?disabled/i.test(msg)) return t('accountNeedsSchema');
+  return t('accountFailed', { msg });
+}
+
+async function doSetPassword(form) {
+  const id = form.dataset.id;
+  const pw = form.elements.password.value;
+  if (pw.length < 8) {
+    ui.pwMsg = { ok: false, text: t('passwordShort') };
+    return render();
+  }
+  ui.accountBusy = true;
+  render();
+  try {
+    await Cloud.setPassword(id, pw);
+    ui.pwFor = null;
+    ui.pwMsg = null;
+    ui.pwDone = { id, text: t('passwordSet', { name: form.dataset.name }) };
+  } catch (e) {
+    ui.pwMsg = { ok: false, text: accountError(e) };
   }
   ui.accountBusy = false;
   render();
@@ -2235,8 +2289,36 @@ function refreshFromClub() {
   window.scrollTo(0, y);
 }
 
+/**
+ * The club's own sessions (CLUB_PLANS, e.g. "Primul antrenament") go into the
+ * club database once, from an admin's phone after it has seen what the club
+ * already has. A session the admin deletes does not come back on that phone.
+ */
+function giveClubPlans() {
+  if (role() !== 'admin' || !myId()) return;
+  const key = 'royalclub.clubPlans.' + myId();
+  let given = [];
+  try {
+    given = JSON.parse(localStorage.getItem(key) || '[]');
+  } catch {
+    given = [];
+  }
+  const before = state.plans.length;
+  const st = S.addClubPlans({ plans: state.plans, clubPlans: given });
+  try {
+    localStorage.setItem(key, JSON.stringify(st.clubPlans));
+  } catch {
+    /* asked again next time */
+  }
+  if (state.plans.length !== before) {
+    commit();
+    refreshFromClub();
+  }
+}
+
 const cloudHandlers = {
   onData: refreshFromClub,
+  onSynced: giveClubPlans,
   onStatus: (st) => {
     const el = document.getElementById('sync-badge');
     if (!el) return;

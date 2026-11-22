@@ -54,6 +54,8 @@ const WRITE = {
 };
 const denied = { code: '42501', message: 'new row violates row-level security policy' };
 let refused = 0;
+let signUps = 0;
+const myPlan = () => db.plans.find((p) => p.data.templateId === 'u7-60');
 
 function createUser(email, password, name = '') {
   email = email.toLowerCase();
@@ -66,16 +68,46 @@ function createUser(email, password, name = '') {
   return { user: { id: user.id, email } };
 }
 
+// The two account functions in supabase/schema.sql.
+function rpc(name, a, uid) {
+  if (roleOf(uid) !== 'admin') return { error: { code: '42501', message: 'only admins' } };
+  if ((a.p_password || '').length < 8) return { error: { code: '22023', message: 'password too short' } };
+  if (name === 'create_account') {
+    const email = String(a.p_login || '').trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { error: { code: '22023', message: 'invalid login' } };
+    const u = db.users.find((x) => x.email === email);
+    if (u) {
+      if (u.id === uid) return { error: { code: '22023', message: 'that is your own account' } };
+      const prof = db.profiles.find((x) => x.id === u.id);
+      prof.role = a.p_role;
+      if (a.p_name) prof.name = a.p_name;
+      return { data: { id: u.id, existed: true } };
+    }
+    db.invites = db.invites.filter((i) => i.email !== email);
+    db.invites.push({ email, name: a.p_name || '', role: a.p_role });
+    return { data: { id: createUser(email, a.p_password, a.p_name).user.id, existed: false } };
+  }
+  if (name === 'set_password') {
+    const u = db.users.find((x) => x.id === a.p_user);
+    if (!u) return { error: { code: 'P0002', message: 'no such account' } };
+    u.password = a.p_password;
+    return { data: null };
+  }
+  return { error: { code: 'PGRST202', message: 'Could not find the function' } };
+}
+
 function handle(op) {
   if (op.t === 'signIn') {
     const u = db.users.find((x) => x.email === op.email.toLowerCase() && x.password === op.password);
     return u ? { data: { user: { id: u.id, email: u.email }, session: { access_token: u.id, user: { id: u.id, email: u.email } } } } : { error: { message: 'Invalid login credentials' } };
   }
   if (op.t === 'signUp') {
+    signUps++;
     const r = createUser(op.email, op.password, op.name);
     if (r.error) return { error: r.error };
     return { data: { user: r.user, session: { access_token: r.user.id, user: r.user } } };
   }
+  if (op.t === 'rpc') return rpc(op.name, op.args || {}, op.token);
   if (op.t === 'updateUser') {
     const u = db.users.find((x) => x.id === op.token);
     if (!u) return { error: { message: 'no session' } };
@@ -149,6 +181,11 @@ export function createClient(url, key, opts = {}) {
   }
   return {
     from: q,
+    async rpc(name, args) {
+      if (window.__offline) return { data: null, error: { message: 'TypeError: Failed to fetch' } };
+      const r = await call({ t: 'rpc', name, args, token: getS()?.access_token || null });
+      return { data: r.data ?? null, error: r.error || null };
+    },
     auth: {
       async getSession() { return { data: { session: getS() } }; },
       async signInWithPassword({ email, password }) { const r = await call({ t: 'signIn', email, password }); if (!r.error) setS(r.data.session); return { data: r.data || {}, error: r.error || null }; },
@@ -239,8 +276,9 @@ const tabs = (page) => page.$$eval('.tab', (x) => x.map((e) => e.textContent.tri
     await A.page.click('[data-act="toggle-bulk"]');
     await A.page.fill('#bulk-names', 'Andrei, 7\nMaria, 4\nLuca, 10');
     await A.page.click('[data-act="bulk-add"]');
-    await until(() => db.plans.length === 1 && db.players.length === 3 && db.plans[0].data.name === 'U7 · Marți');
-    check('admin changes reach the club database', db.plans.length === 1 && db.players.length === 3 && db.plans[0].data.name === 'U7 · Marți', `plans=${db.plans.length} players=${db.players.length}`);
+    await until(() => myPlan()?.data.name === 'U7 · Marți' && db.players.length === 3);
+    check('admin changes reach the club database', myPlan()?.data.name === 'U7 · Marți' && db.players.length === 3, `plans=${db.plans.length} players=${db.players.length}`);
+    check('the club session “Primul antrenament” reaches the club database once', db.plans.filter((p) => p.data.name === 'Primul antrenament').length === 1, db.plans.map((p) => p.data.name).join(', '));
 
     await A.page.click('[data-to="options"]');
     await A.page.click('[data-to="accounts"]');
@@ -260,6 +298,18 @@ const tabs = (page) => page.$$eval('.tab', (x) => x.map((e) => e.textContent.tri
     await A.page.screenshot({ path: `${OUT}/c2-accounts.png`, fullPage: true });
     check('admin creates a coach and a viewer with usernames', db.profiles.find((p) => p.email === 'ana.stagiar@cont.royalclub.ro')?.role === 'coach' && db.profiles.find((p) => p.email === 'ion.parinte@cont.royalclub.ro')?.role === 'viewer');
     check('admin is still logged in as admin after creating accounts', (await A.page.textContent('.acc-row:has-text("(tu)")')).includes('Gionu'));
+    check('accounts are made by the database, not by public sign-up', signUps === 0, `signUps=${signUps}`);
+
+    // The parent forgot the password: the admin gives a new one.
+    await A.page.click('.acc-row:has-text("Ion") [data-act="toggle-set-password"]');
+    await A.page.fill('.acc-row:has-text("Ion") input[name="password"]', 'scurt');
+    await A.page.click('.acc-row:has-text("Ion") form button[type="submit"]');
+    await A.page.waitForSelector('.acc-row:has-text("Ion") .error');
+    await A.page.fill('.acc-row:has-text("Ion") input[name="password"]', 'parola-noua-ion');
+    await A.page.click('.acc-row:has-text("Ion") form button[type="submit"]');
+    await A.page.waitForSelector('.acc-row:has-text("Ion") .notice');
+    check('admin sets a new password for a parent', db.users.find((u) => u.email === 'ion.parinte@cont.royalclub.ro').password === 'parola-noua-ion');
+    await A.page.screenshot({ path: `${OUT}/c2b-new-password.png`, fullPage: true });
 
     // ------------------------------------------------ coach
     await login(C.page, 'ana.stagiar', 'parola-ana');
@@ -295,7 +345,7 @@ const tabs = (page) => page.$$eval('.tab', (x) => x.map((e) => e.textContent.tri
     check('the database refused nothing from the coach', refused === 0, `refused=${refused}`);
 
     // ------------------------------------------------ viewer
-    await login(V.page, 'ion.parinte', 'parola-ion');
+    await login(V.page, 'ion.parinte', 'parola-noua-ion');
     const vt = await tabs(V.page);
     check('viewer has no Players tab', !vt.includes('Copii'), vt.join(', '));
     check('viewer sees the plan but cannot start it', (await V.page.textContent('.next-card h2')) === 'U7 · Marți' && (await V.page.$('[data-act="start-run"]')) === null);
@@ -315,17 +365,17 @@ const tabs = (page) => page.$$eval('.tab', (x) => x.map((e) => e.textContent.tri
     await A.page.waitForSelector('.list-row:has-text("U7 · Marți")', { timeout: 10000 });
     check('admin sees the coach’s session on Today', true);
     await A.page.click('.tab >> nth=1');
-    await A.page.click('.plan-card');
+    await A.page.click('.plan-card:has-text("U7 · Marți")');
     await A.page.evaluate(() => (window.__offline = true));
     await A.page.fill('#plan-name', 'U7 · Marți (offline)');
     await A.page.waitForFunction(() => document.getElementById('sync-badge')?.classList.contains('sync-offline'), null, { timeout: 10000 });
-    check('offline edits are kept and the badge says offline', db.plans[0].data.name === 'U7 · Marți');
+    check('offline edits are kept and the badge says offline', myPlan().data.name === 'U7 · Marți');
     await A.page.evaluate(() => {
       window.__offline = false;
       window.dispatchEvent(new Event('online'));
     });
     await settled(A.page);
-    check('offline edit is sent when back online', db.plans[0].data.name === 'U7 · Marți (offline)');
+    check('offline edit is sent when back online', myPlan().data.name === 'U7 · Marți (offline)');
 
     // ------------------------------------------------ admin switches the coach off
     await A.page.click('[data-to="options"]');

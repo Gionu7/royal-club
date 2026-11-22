@@ -1,5 +1,5 @@
 // Offline cache so the app opens at the pitch without signal.
-const CACHE = 'royal-club-v9';
+const CACHE = 'royal-club-v10';
 const FILES = [
   './',
   './index.html',

@@ -10,11 +10,12 @@ Run these in order and report each result. Fix what fails before committing.
 ```bash
 npm test                      # unit: timer, store, sync merge rules, translations
 npm run test:db               # Supabase rules on a throwaway Postgres (skip only if no Postgres binaries; say so)
+npm run test:auth             # accounts made by the database log in with Supabase's real auth server (after schema/account changes; first run builds it, ~2 min)
 npm start                     # in the background; the browser tests need http://localhost:8080
 node tests/e2e/single-device.cjs   # one coach, no club database: build, run, notes, finish, reload, RO dark, desktop
 node tests/e2e/features.cjs        # age filter, templates, custom ages, print → PDFs in e2e-shots/features/
 node tests/e2e/romanian.cjs        # every screen and activity in Romanian ("start" is allowed)
-node tests/e2e/club-mode.cjs       # admin, coach, parent in three browsers against a fake Supabase (27 checks)
+node tests/e2e/club-mode.cjs       # admin, coach, parent in three browsers against a fake Supabase (30 checks)
 npm run e2e:real                   # real supabase-js + the real project: login screen, wrong password refused
 ```
 

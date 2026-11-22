@@ -12,6 +12,7 @@ Plain HTML/CSS/JavaScript ES modules. **No build step, no framework, no runtime 
 npm start            # python3 -m http.server 8080
 npm test             # node:test unit tests (timer, store, sync, i18n)
 npm run test:db      # Supabase rules against a throwaway local Postgres (needs Postgres 16 binaries)
+npm run test:auth    # create_account/set_password against Supabase's real auth server (needs Go + Postgres 16)
 npm run e2e          # browser tests in tests/e2e (needs `npm start` running and Playwright)
 npm run e2e:real     # real supabase-js against the real project in js/config.js
 ```
@@ -62,10 +63,12 @@ In Claude cloud sessions Playwright and Chromium are preinstalled globally (`NOD
 
 ## The club's Supabase project
 
-- **Login is switched off for now** (`CLUB_MODE = false` in `js/config.js`): the user asked for every screen to be open without signing in until they add login later. Don't switch it on unless they ask. The club-mode browser tests force it on in their own copy of the config.
+- **Login is on** (`CLUB_MODE = true` in `js/config.js`): everyone signs in. The one-device browser tests route the config to empty values; the club-mode and real-project tests use their own copies.
+- **Accounts are made by the database**, not by sign-up: `create_account()` and `set_password()` in `schema.sql` (security definer, admin only) write `auth.users` and `auth.identities` directly, so Confirm email and public sign-up don't matter. `npm run test:auth` proves logins work with Supabase's real auth server (GoTrue, built from source via proxy.golang.org). If GoTrue changes its tables, that test is what catches it. `cloud.js` falls back to `signUp` while the function is missing (`PGRST202`).
+- **The club's own sessions** (`CLUB_PLANS`) reach the club database from an admin's phone after its first sync (`giveClubPlans` in `app.js`).
 - URL `https://avyjgyztpxrvkpwrvbql.supabase.co` (ref `avyjgyztpxrvkpwrvbql`), set in `js/config.js`.
 - In cloud sessions the host must be on the environment's allowed list (the personal environment `royal-club` has it). `cdn.jsdelivr.net` may be blocked there; `npm run e2e:real` can serve a local `@supabase/supabase-js@2.45.4` instead.
-- Check setup status with the `supabase-setup` skill before telling the user something is or isn't configured. The publishable key cannot change the schema: running `schema.sql` and changing auth settings happen in the Supabase dashboard (by the user) unless they give a personal access token for the Management API.
+- Check setup status with the `supabase-setup` skill before telling the user something is or isn't configured. The publishable key cannot change the schema: running `schema.sql` and changing auth settings happen in the Supabase dashboard (by the user) unless they give a personal access token for the Management API. After any change to `schema.sql`, tell the user to run it again.
 
 ## Preview on claude.ai
 

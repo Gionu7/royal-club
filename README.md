@@ -6,8 +6,8 @@ It runs in the browser on a phone, tablet or laptop and works offline once opene
 
 It runs in one of two modes:
 
-- **On one device** (the current setting): no login, every screen open, everything stays in that browser.
-- **Club mode**: one shared database for the whole club, with accounts the admin hands out. See [Club accounts](#club-accounts). It is switched off for now: set `CLUB_MODE = true` in `js/config.js` to turn the login on. The club's database is already connected.
+- **Club mode** (the current setting): one shared database for the whole club, with accounts the admin hands out. See [Club accounts](#club-accounts). The club's database is connected in `js/config.js`.
+- **On one device**: no login, every screen open, everything stays in that browser. Set `CLUB_MODE = false` in `js/config.js` to go back to it.
 
 ## What it does
 
@@ -52,7 +52,7 @@ In club mode everyone opens the same web address and signs in. What each account
 
 These rules live in the database itself (`supabase/schema.sql`, row-level security), so a limited account cannot get around them even outside the app. `npm run test:db` checks them against a real Postgres.
 
-The admin creates accounts in the app: **Settings → Manage accounts**. Children and parents without an email get a username (for example `andrei.pop`). Changing the role to *Switched off* removes all access at once.
+The admin creates accounts in the app: **Settings → Manage accounts**. Children and parents without an email get a username (for example `andrei.pop`). Accounts work straight away: the database makes them (`create_account` in `schema.sql`), so no confirmation email and no public sign-up are involved. Changing the role to *Switched off* removes all access at once. **New password** on an account sets a password for someone who forgot theirs.
 
 The app keeps a copy of the club data on each phone, so a session still runs at the pitch without signal; changes are sent when the connection comes back. A viewer's phone never receives players, attendance or notes. Signing out removes the club data from the phone.
 
@@ -67,17 +67,17 @@ You do this once. It takes about 15 minutes.
    insert into public.invites (email, role, name) values ('your.email@example.com', 'admin', 'Your Name');
    ```
 4. **Create your login.** **Authentication → Users → Add user → Create new user**: the same email, a password, and tick **Auto Confirm User**.
-5. **Login settings.** In **Authentication → Sign In / Providers → Email**:
-   - turn **Confirm email** off, so username accounts work and new accounts can sign in straight away;
-   - leave **Allow new users to sign up** on. The app creates accounts this way. Anyone who signs up on their own gets *Waiting for approval* and sees nothing until you give them a role.
+5. **Login settings (recommended).** In **Authentication → Sign In / Providers → Email**, turn **Allow new users to sign up** off, so nobody outside the club can make a login. The app does not need it: accounts are made by the database. **Confirm email** can stay as it is.
 6. **Connect the app.** Already done for the club's project (`avyjgyztpxrvkpwrvbql`): its Project URL and **publishable / anon** key are in `js/config.js`. Both are safe to make public. Never put the `service_role` / secret key anywhere in the app. For a different project, change those two lines, or set the GitHub repository variables `SUPABASE_URL` and `SUPABASE_ANON_KEY` (**Settings → Secrets and variables → Actions → Variables**), which the Pages workflow writes into `js/config.js` when it deploys. To run on one device only, empty both values.
-7. **Deploy and sign in.** Set `CLUB_MODE = true` in `js/config.js`, merge into `main` (GitHub Pages must be on, see below), open the site and sign in with your email and password.
-8. **Bring your existing data.** On the phone where you already used the app, sign in as admin and open **Settings → Upload this device's data to the club**. A backup file works too: **Settings → Restore**.
+7. **Deploy and sign in.** With `CLUB_MODE = true` in `js/config.js` (already set), merge into `main` (GitHub Pages must be on, see below), open the site and sign in with your email and password.
+8. **Bring your existing data.** On the phone where you already used the app, sign in as admin and open **Settings → Upload this device's data to the club**. A backup file works too: **Settings → Restore**. The club's own session, *Primul antrenament*, is added to the club database the first time an admin signs in.
 9. **Hand out accounts** in **Settings → Manage accounts**.
 
 **Free plan notes.** Supabase pauses a free project after 7 days without use. `.github/workflows/keepalive.yml` calls the database every 3 days (using the values in `js/config.js`) to prevent that. It reports a failure until step 2 is done. The free plan's limits (500 MB database, 50,000 monthly users) are far above what a club needs.
 
-**Forgotten passwords.** Everyone can change their own password in **Settings**. For a forgotten one: email accounts can get a reset email from **Authentication → Users** in Supabase. For a username account, delete the user there and create it again in the app (their notes stay).
+**Forgotten passwords.** Everyone can change their own password in **Settings**. For a forgotten one, the admin opens **Settings → Manage accounts**, taps **New password** on that account and tells them the new one.
+
+**After updating the app.** When `supabase/schema.sql` changes, run it again in **SQL Editor** (it is safe to re-run). Until then, account creation falls back to sign-up, which needs **Allow new users to sign up** on and **Confirm email** off.
 
 ## Running it
 
@@ -87,6 +87,7 @@ It is a static site: plain HTML, CSS and JavaScript modules, with no build step.
 npm start          # serves on http://localhost:8080 (python3 -m http.server)
 npm test           # unit tests: timer, data store, sync, translations (Node 20+)
 npm run test:db    # database access rules, against a throwaway local Postgres
+npm run test:auth  # accounts made by the database really log in, with Supabase's own auth server (needs Go)
 npm run e2e        # browser tests: one device, features, Romanian on every screen, club mode with three people
 npm run e2e:real   # the real supabase-js against the real club project
 ```

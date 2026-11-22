@@ -29,7 +29,7 @@ Non-negotiable: viewers never get children's data (players, runs, notes), not on
 
 1. **Edit `supabase/schema.sql`.** Keep it re-runnable (`create … if not exists`, `create or replace`, policies dropped and recreated by the loop near the top). New tables: `id text primary key, data jsonb, updated_at, updated_by`, add them to the `touch` trigger loop, enable RLS, add policies, and grant to `authenticated`, not `anon`. Use `public.app_role()` in policies. Policies on `profiles` must never query `profiles` directly (recursion); that's why `app_role()` is `security definer`.
 2. **Add tests to `supabase/test/rls-test.sql`**, both what is allowed and what is refused. Refused inserts raise `insufficient_privilege`; refused updates and deletes affect 0 rows (check with `get diagnostics n = row_count`).
-3. **`npm run test:db`.** Then prove the new test can fail: break the rule on purpose, run again and see the expected `ERROR: …`, then restore the rule and confirm `ALL RLS TESTS PASSED`.
+3. **`npm run test:db`** (and `npm run test:auth` when the change touches accounts or `auth.*`). Then prove the new test can fail: break the rule on purpose, run again and see the expected `ERROR: …`, then restore the rule and confirm `ALL RLS TESTS PASSED`.
 4. **Mirror the change** in `ACCESS` (`js/sync.js`), `ROLE_CAN`/`NEEDS` and the views (`js/app.js`), and the fake server (`tests/e2e/club-mode.cjs`). New synced table: add it to `KINDS` in `js/sync.js`, to the state in `emptyState()` (`js/store.js`), to `mergeInto`, to the sign-out clearing in the `'sign-out'` action, and to the `normalize` list.
 5. **Strings:** new role names need `role_<name>` and `roleHelp_<name>` in both languages (`js/i18n.js`), and the role in the `ROLES` list in `viewAccounts`.
 6. **`npm test`**, then `npm start` and `node tests/e2e/club-mode.cjs`. Add checks there for the new behaviour, from each affected role's browser.
@@ -37,7 +37,8 @@ Non-negotiable: viewers never get children's data (players, runs, notes), not on
 
 ## Accounts, for reference
 
-- The admin creates accounts in the app: an `invites` row (email, role, name), then `auth.signUp` through a second client with `persistSession: false`, so the admin stays logged in. The trigger `handle_new_user` copies the invite's role into `profiles` and deletes the invite.
-- Usernames become `<username>@cont.royalclub.ro` (`USERNAME_DOMAIN` in `js/config.js`). This needs **Confirm email** off in Supabase.
-- Anyone signing up without an invite gets `pending` and sees nothing.
-- Fully deleting a login, or resetting a password for a username account, happens in the Supabase dashboard (Authentication → Users). The app offers "Switched off" instead.
+- The admin creates accounts in the app through `create_account()` (security definer, admin only): it writes an `invites` row, then the login into `auth.users` + `auth.identities` with a bcrypt password and `email_confirmed_at` set. The trigger `handle_new_user` copies the invite's role into `profiles` and deletes the invite. `set_password()` gives an account a new password. After changing either, run `npm run test:auth` (Supabase's real auth server must accept the rows).
+- If the function is missing (old schema, `PGRST202`), `cloud.js` falls back to `auth.signUp` through a second client with `persistSession: false`.
+- Usernames become `<username>@cont.royalclub.ro` (`USERNAME_DOMAIN` in `js/config.js`).
+- Anyone signing up without an invite gets `pending` and sees nothing (and sign-up can be switched off entirely).
+- Fully deleting a login happens in the Supabase dashboard (Authentication → Users). The app offers "Switched off" instead.

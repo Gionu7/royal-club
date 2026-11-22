@@ -191,6 +191,103 @@ grant select, insert, update, delete on public.profiles, public.invites, public.
 revoke all on public.profiles, public.invites, public.activities, public.plans, public.players, public.runs, public.notes from anon;
 grant execute on function public.app_role() to authenticated;
 
+-- ---------------------------------------------------------------- accounts made by the admin
+-- The app creates logins and resets passwords through these two functions, so
+-- accounts work straight away: no confirmation email (username accounts have no
+-- inbox) and no public sign-up needed. They run with the rights of the owner
+-- (security definer) and refuse anyone who is not an admin.
+
+create or replace function public.create_account(p_login text, p_password text, p_name text, p_role text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+  e text := lower(trim(coalesce(p_login, '')));
+  n text := trim(coalesce(p_name, ''));
+  uid uuid;
+begin
+  if public.app_role() <> 'admin' then
+    raise exception 'only admins create accounts' using errcode = '42501';
+  end if;
+  if p_role is null or p_role not in ('admin', 'coach', 'viewer') then
+    raise exception 'unknown role' using errcode = '22023';
+  end if;
+  if e !~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$' then
+    raise exception 'invalid login' using errcode = '22023';
+  end if;
+  if length(coalesce(p_password, '')) < 8 then
+    raise exception 'password too short' using errcode = '22023';
+  end if;
+
+  select id into uid from auth.users where lower(email) = e;
+  if uid is not null then
+    -- Already has a login: give it the new role, keep its password.
+    if uid = auth.uid() then
+      raise exception 'that is your own account' using errcode = '22023';
+    end if;
+    insert into public.profiles (id, email, name, role) values (uid, e, n, p_role)
+      on conflict (id) do update set role = excluded.role, name = coalesce(nullif(excluded.name, ''), public.profiles.name);
+    delete from public.invites where email = e;
+    return jsonb_build_object('id', uid, 'existed', true);
+  end if;
+
+  -- The signup trigger (handle_new_user) turns this invite into the profile.
+  insert into public.invites (email, name, role) values (e, n, p_role)
+    on conflict (email) do update set name = excluded.name, role = excluded.role;
+  uid := gen_random_uuid();
+  insert into auth.users (
+    instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+    raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
+    confirmation_token, recovery_token, email_change_token_new, email_change
+  ) values (
+    '00000000-0000-0000-0000-000000000000', uid, 'authenticated', 'authenticated', e,
+    crypt(p_password, gen_salt('bf', 10)), now(),
+    '{"provider": "email", "providers": ["email"]}'::jsonb, jsonb_build_object('name', n), now(), now(),
+    '', '', '', ''
+  );
+  insert into auth.identities (id, user_id, provider_id, provider, identity_data, created_at, updated_at)
+  values (
+    gen_random_uuid(), uid, uid::text, 'email',
+    jsonb_build_object('sub', uid::text, 'email', e, 'email_verified', true, 'phone_verified', false), now(), now()
+  );
+  return jsonb_build_object('id', uid, 'existed', false);
+end;
+$$;
+
+-- A new password for someone who forgot theirs (children and parents with a
+-- username have no email for a reset link).
+create or replace function public.set_password(p_user uuid, p_password text)
+returns void
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+begin
+  if public.app_role() <> 'admin' then
+    raise exception 'only admins change passwords' using errcode = '42501';
+  end if;
+  if length(coalesce(p_password, '')) < 8 then
+    raise exception 'password too short' using errcode = '22023';
+  end if;
+  -- Also confirms the account, for logins made by sign-up while Confirm email was on.
+  update auth.users
+    set encrypted_password = crypt(p_password, gen_salt('bf', 10)),
+        email_confirmed_at = coalesce(email_confirmed_at, now()),
+        updated_at = now()
+    where id = p_user;
+  if not found then
+    raise exception 'no such account' using errcode = 'P0002';
+  end if;
+end;
+$$;
+
+revoke all on function public.create_account(text, text, text, text) from public, anon;
+revoke all on function public.set_password(uuid, text) from public, anon;
+grant execute on function public.create_account(text, text, text, text) to authenticated;
+grant execute on function public.set_password(uuid, text) to authenticated;
+
 -- Free Supabase projects pause after a week without use. The keep-alive
 -- workflow (.github/workflows/keepalive.yml) calls this every few days.
 -- It reads no club data.

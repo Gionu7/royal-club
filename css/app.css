@@ -2365,6 +2365,21 @@ select:disabled {
     flex: 1 0 100%;
   }
 }
+.set-pw {
+  flex: 1 0 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: flex-end;
+}
+.set-pw .field {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.set-pw .wide {
+  flex-basis: 100%;
+  margin: 0;
+}
 .acc-row .lr-main {
   min-width: 0;
   flex: 1 1 160px;
