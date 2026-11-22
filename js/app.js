@@ -87,6 +87,7 @@ function persistRoute() {
 }
 
 function go(name, id = null, { replace = false } = {}) {
+  if (name !== 'accounts') ui.credentials = null;
   route = { name, id };
   ui.sheet = null;
   ui.confirm = null;
@@ -844,7 +845,7 @@ function viewOptions() {
   const s = state.settings;
   const toggle = (k, label) => `<label class="switch"><input type="checkbox" id="opt-${k}" data-bind="setting" data-f="${k}" ${s[k] ? 'checked' : ''}><span>${esc(label)}</span></label>`;
   const me = CLUB ? Cloud.getProfile() : null;
-  const device = CLUB && role() === 'admin' ? S.loadDeviceData() : null;
+  const device = CLUB && Cloud.isActive() ? S.loadDeviceData() : null;
   return shell(
     `
     ${
@@ -866,7 +867,7 @@ function viewOptions() {
     </section>`
         : ''
     }
-    ${device ? `<section class="card stack"><h2 class="section-title">${esc(t('uploadLocal'))}</h2><p class="muted">${esc(t('uploadLocalHint'))}</p><div><button class="btn" data-act="upload-device">${esc(t('uploadLocal'))}</button></div></section>` : ''}
+    ${device ? deviceCard(device) : ''}
     <section class="card">
       <h2 class="section-title">${esc(t('language'))}</h2>
       <div class="seg">${LANGS.map((l) => `<button class="${getLang() === l.id ? 'on' : ''}" data-act="lang" data-l="${l.id}" aria-pressed="${getLang() === l.id}">${esc(l.label)}</button>`).join('')}</div>
@@ -899,6 +900,29 @@ function viewOptions() {
 }
 
 // ---------------------------------------------------------------- Run (on the pitch)
+
+/** Data this phone kept from before the login: the admin sends it to the club, others hand it over as a file. */
+function deviceCard(device) {
+  const sum = S.deviceSummary(device);
+  const parts = ['runs', 'notes', 'players', 'plans', 'activities'].filter((k) => sum[k]).map((k) => `${t('dev_' + k)}: ${sum[k]}`);
+  const admin = can('backup');
+  let sent = null;
+  try {
+    sent = Number(localStorage.getItem('royalclub.deviceSent.' + myId())) || null;
+  } catch {
+    sent = null;
+  }
+  return `<section class="card stack" id="device-card">
+    <h2 class="section-title">${esc(t('deviceTitle'))}</h2>
+    <p class="muted">${esc(admin ? t('uploadLocalHint') : t('deviceHandOver'))}</p>
+    <p class="sm"><b>${esc(parts.join(' · '))}</b></p>
+    ${sent ? `<p class="notice sm" role="status">${esc(t('deviceSent', { date: fmtDate(sent) }))}</p>` : ''}
+    <div class="row gap wrap-row">
+      ${admin ? `<button class="btn ${sent ? '' : 'primary'}" data-act="upload-device">${esc(sent ? t('uploadAgain') : t('uploadLocal'))}</button>` : `<button class="btn primary" data-act="export-device">${esc(t('exportFile'))}</button><button class="btn" data-act="copy-device">${icon('copy')}${esc(t('copyBackup'))}</button>`}
+    </div>
+    ${ui.deviceText ? `<textarea id="device-out" rows="4" readonly>${esc(ui.deviceText)}</textarea>` : ''}
+  </section>`;
+}
 
 function currentRun() {
   const r = S.getRun(state, route.id);
@@ -1277,7 +1301,7 @@ function viewLogin() {
     <p class="muted">${esc(t('loginHint'))}</p>
     <form class="stack" data-form="login" novalidate>
       <label class="field wide"><span>${esc(t('loginId'))}</span><input id="login-id" name="login" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
-      <label class="field wide"><span>${esc(t('password'))}</span><input id="login-pw" name="password" type="password" autocomplete="current-password" required></label>
+      <div class="field wide pw-field"><label for="login-pw">${esc(t('password'))}</label><div class="pw-row"><input id="login-pw" name="password" type="password" autocomplete="current-password" required><button class="btn ghost" type="button" data-act="show-password" data-for="login-pw" aria-pressed="false">${esc(t('showPassword'))}</button></div></div>
       ${ui.loginError ? `<p class="error" role="alert">${esc(ui.loginError)}</p>` : ''}
       <button class="btn primary lg" type="submit" ${ui.loggingIn ? 'disabled' : ''}>${esc(ui.loggingIn ? t('signingIn') : t('signIn'))}</button>
     </form>
@@ -1310,12 +1334,11 @@ function viewAccounts() {
         <label class="field"><span>${esc(t('accountLogin'))}</span><input id="acc-login" name="login" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
       </div>
       <p class="muted sm">${esc(t('accountLoginHint'))}</p>
-      <div class="field-row">
-        <label class="field"><span>${esc(t('accountPassword'))}</span><input id="acc-pw" name="password" type="text" autocomplete="off" minlength="8"></label>
-        <label class="field"><span>${esc(t('accountRole'))}</span><select id="acc-role" name="role">${['coach', 'viewer', 'admin'].map((r) => `<option value="${r}">${esc(t('role_' + r))}</option>`).join('')}</select></label>
-      </div>
+      <div class="field wide pw-field"><label for="acc-pw">${esc(t('accountPassword'))}</label><div class="pw-row"><input id="acc-pw" name="password" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" minlength="8"><button class="btn" type="button" data-act="gen-password" data-for="acc-pw">${icon('dice')}${esc(t('genPassword'))}</button></div></div>
+      <label class="field wide"><span>${esc(t('accountRole'))}</span><select id="acc-role" name="role">${['coach', 'viewer', 'admin'].map((r) => `<option value="${r}">${esc(t('role_' + r))}</option>`).join('')}</select></label>
       <ul class="role-help muted sm">${['coach', 'viewer'].map((r) => `<li><b>${esc(t('role_' + r))}:</b> ${esc(t('roleHelp_' + r))}</li>`).join('')}</ul>
       ${ui.accountMsg ? `<p class="${ui.accountMsg.ok ? 'notice' : 'error'}" role="status">${esc(ui.accountMsg.text)}</p>` : ''}
+      ${ui.credentials && !ui.credentials.forId ? credentialsBlock() : ''}
       <div><button class="btn primary" type="submit" ${ui.accountBusy ? 'disabled' : ''}>${icon('plus')}${esc(t('createAccount'))}</button></div>
     </form>
     <h2 class="section-title">${esc(t('accounts'))}${data ? ` · ${people.length}` : ''}</h2>
@@ -1327,16 +1350,17 @@ function viewAccounts() {
         <span class="avatar">${esc(initials(p.name || p.email))}</span>
         <span class="lr-main"><b>${esc(p.name || Cloud.shownLogin(p.email))}${p.id === me?.id ? ` <small>(${esc(t('you'))})</small>` : ''}</b><small>${esc(Cloud.shownLogin(p.email))}</small></span>
         <select class="role-select" id="role-${p.id}" data-bind="account-role" data-id="${p.id}" aria-label="${esc(t('accountRole'))}" ${p.id === me?.id ? 'disabled' : ''}>${ROLES.map((r) => `<option value="${r}" ${p.role === r ? 'selected' : ''}>${esc(t('role_' + r))}</option>`).join('')}</select>
-        ${p.id === me?.id ? '' : `<button class="btn sm ghost" data-act="toggle-set-password" data-id="${p.id}" aria-expanded="${ui.pwFor === p.id}">${esc(t('setPassword'))}</button>`}
+        ${p.id === me?.id ? '' : `<button class="btn sm ghost" data-act="toggle-set-password" data-id="${p.id}" aria-expanded="${ui.pwFor === p.id}">${icon('edit')}${esc(t('setPassword'))}</button>`}
         ${
           ui.pwFor === p.id
-            ? `<form class="set-pw" data-form="set-password" data-id="${p.id}" data-name="${esc(p.name || Cloud.shownLogin(p.email))}" novalidate>
+            ? `<form class="set-pw" data-form="set-password" data-id="${p.id}" data-name="${esc(p.name || Cloud.shownLogin(p.email))}" data-login="${esc(Cloud.shownLogin(p.email))}" novalidate>
           <label class="field grow"><span>${esc(t('newPasswordFor', { name: p.name || Cloud.shownLogin(p.email) }))}</span><input id="set-pw-${p.id}" name="password" type="text" minlength="8" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+          <button class="btn self-end" type="button" data-act="gen-password" data-for="set-pw-${p.id}">${icon('dice')}${esc(t('genPassword'))}</button>
           <button class="btn primary self-end" type="submit" ${ui.accountBusy ? 'disabled' : ''}>${esc(t('save'))}</button>
           ${ui.pwMsg ? `<p class="${ui.pwMsg.ok ? 'notice' : 'error'} wide" role="status">${esc(ui.pwMsg.text)}</p>` : ''}
         </form>`
-            : ui.pwDone?.id === p.id
-              ? `<p class="notice set-pw" role="status">${esc(ui.pwDone.text)}</p>`
+            : ui.credentials?.forId === p.id
+              ? `<div class="set-pw">${credentialsBlock()}</div>`
               : ''
         }
       </li>`,
@@ -1763,42 +1787,34 @@ const actions = {
   },
   'export-file'() {
     const text = S.exportData(state);
-    try {
-      const blob = new Blob([text], { type: 'application/json' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `royal-club-backup-${S.today()}.json`;
-      document.body.appendChild(a);
-      a.click();
-      setTimeout(() => {
-        URL.revokeObjectURL(a.href);
-        a.remove();
-      }, 500);
-    } catch {
-      /* fall through to the text copy */
-    }
+    downloadText(text, `royal-club-backup-${S.today()}.json`);
     ui.backupText = text;
     render();
   },
   'copy-backup'() {
-    const text = S.exportData(state);
-    ui.backupText = text;
-    const done = () => toast(t('copied'));
-    const fail = () => {
-      render();
-      const el = document.getElementById('backup-out');
-      el?.focus();
-      el?.select();
-      toast(t('copyFailed'));
-    };
-    try {
-      navigator.clipboard.writeText(text).then(() => {
-        render();
-        done();
-      }, fail);
-    } catch {
-      fail();
-    }
+    ui.backupText = S.exportData(state);
+    copyText(ui.backupText, 'backup-out');
+  },
+  'gen-password'(el) {
+    const input = document.getElementById(el.dataset.for);
+    if (!input) return;
+    input.value = makePassword();
+    input.type = 'text';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.focus();
+  },
+  'show-password'(el) {
+    const input = document.getElementById(el.dataset.for);
+    if (!input) return;
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    el.textContent = t(show ? 'hidePassword' : 'showPassword');
+    el.setAttribute('aria-pressed', String(show));
+  },
+  'copy-credentials'() {
+    const c = ui.credentials;
+    if (!c) return;
+    copyText(credentialsText(c), 'cred-out');
   },
   'import-text'() {
     const el = document.getElementById('import-text');
@@ -1980,14 +1996,28 @@ const actions = {
   },
   'upload-device'() {
     const n = S.mergeInto(state, S.loadDeviceData() || {});
+    try {
+      localStorage.setItem('royalclub.deviceSent.' + myId(), String(Date.now()));
+    } catch {
+      /* the card just keeps offering it */
+    }
     commit();
     render();
     toast(t('uploaded', { n }));
   },
+  'export-device'() {
+    const text = S.exportData(S.loadDeviceData() || S.emptyState(getLang()));
+    if (!downloadText(text, `royal-club-telefon-${S.today()}.json`)) ui.deviceText = text;
+    render();
+  },
+  'copy-device'() {
+    ui.deviceText = S.exportData(S.loadDeviceData() || S.emptyState(getLang()));
+    copyText(ui.deviceText, 'device-out');
+  },
   'toggle-set-password'(el) {
     ui.pwFor = ui.pwFor === el.dataset.id ? null : el.dataset.id;
     ui.pwMsg = null;
-    ui.pwDone = null;
+    ui.credentials = null;
     render();
     if (ui.pwFor) document.getElementById('set-pw-' + ui.pwFor)?.focus();
   },
@@ -2007,6 +2037,45 @@ const actions = {
     go('plans', null, { replace: true });
   },
 };
+
+/** Starts a file download; false when the browser refuses (then show the text). */
+function downloadText(text, name) {
+  try {
+    const blob = new Blob([text], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => {
+      URL.revokeObjectURL(a.href);
+      a.remove();
+    }, 500);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Copies to the clipboard; if refused, shows the text in the box with that id, selected. */
+function copyText(text, boxId) {
+  const fail = () => {
+    render();
+    const el = document.getElementById(boxId);
+    el?.classList.remove('sr-copy');
+    el?.focus();
+    el?.select();
+    toast(t('copyFailed'));
+  };
+  try {
+    navigator.clipboard.writeText(text).then(() => {
+      render();
+      toast(t('copied'));
+    }, fail);
+  } catch {
+    fail();
+  }
+}
 
 function showCall(c) {
   if (!c) return;
@@ -2232,16 +2301,51 @@ async function doCreateAccount(form) {
     return render();
   }
   ui.accountBusy = true;
+  ui.credentials = null;
   render();
   try {
     const res = await Cloud.createAccount(vals);
-    ui.accountMsg = { ok: true, text: t(res.existed ? 'accountExisted' : res.needsConfirm ? 'accountNeedsConfirm' : 'accountCreated', { login: res.login }) };
+    const text = t(res.existed ? 'accountExisted' : res.needsConfirm ? 'accountNeedsConfirm' : 'accountCreated', { login: res.login });
+    if (res.existed) {
+      ui.accountMsg = { ok: true, text };
+      ui.credentials = null;
+    } else {
+      ui.accountMsg = null;
+      ui.credentials = { text, name: vals.name, login: res.login, password: vals.password };
+    }
     ui.accounts = null;
   } catch (e) {
     ui.accountMsg = { ok: false, text: accountError(e) };
   }
   ui.accountBusy = false;
   render();
+}
+
+const PW_WORDS = ['minge', 'poarta', 'teren', 'pase', 'sut', 'gol', 'echipa', 'fluier', 'conuri', 'vesta', 'stea', 'leu', 'vultur', 'campion', 'start', 'dribling', 'corner', 'tribuna', 'victorie', 'coroana'];
+
+/** An easy-to-type password for a child: two football words and two digits, e.g. "minge-leu-47". */
+function makePassword() {
+  const r = new Uint32Array(3);
+  crypto.getRandomValues(r);
+  const w = (i) => PW_WORDS[r[i] % PW_WORDS.length];
+  return `${w(0)}-${w(1)}-${String(r[2] % 90 + 10)}`;
+}
+
+/** What the admin sends to the new user: the address, the login and the password. */
+function credentialsText(c) {
+  const site = location.origin + location.pathname.replace(/index\.html$/, '');
+  return t('credentialsText', { name: c.name || c.login, site, login: c.login, password: c.password });
+}
+
+function credentialsBlock() {
+  const c = ui.credentials;
+  if (!c) return '';
+  return `<div class="cred stack" role="status">
+    <p class="notice">${esc(c.text)}</p>
+    <dl class="cred-list"><div><dt>${esc(t('credLogin'))}</dt><dd>${esc(c.login)}</dd></div><div><dt>${esc(t('password'))}</dt><dd>${esc(c.password)}</dd></div></dl>
+    <div><button class="btn" type="button" data-act="copy-credentials">${icon('copy')}${esc(t('copyCredentials'))}</button></div>
+    <textarea id="cred-out" class="sr-copy" rows="4" readonly>${esc(credentialsText(c))}</textarea>
+  </div>`;
 }
 
 /** Database and sign-up errors, in words an admin can act on. */
@@ -2268,7 +2372,7 @@ async function doSetPassword(form) {
     await Cloud.setPassword(id, pw);
     ui.pwFor = null;
     ui.pwMsg = null;
-    ui.pwDone = { id, text: t('passwordSet', { name: form.dataset.name }) };
+    ui.credentials = { text: t('passwordSet', { name: form.dataset.name }), name: form.dataset.name, login: form.dataset.login, password: pw, forId: id };
   } catch (e) {
     ui.pwMsg = { ok: false, text: accountError(e) };
   }

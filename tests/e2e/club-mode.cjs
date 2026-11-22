@@ -263,6 +263,8 @@ const tabs = (page) => page.$$eval('.tab', (x) => x.map((e) => e.textContent.tri
     await A.page.screenshot({ path: `${OUT}/c1-login.png` });
     await A.page.fill('#login-id', 'admin@club.ro');
     await A.page.fill('#login-pw', 'greșită');
+    await A.page.click('[data-act="show-password"]');
+    check('the password can be shown while typing', (await A.page.$eval('#login-pw', (e) => e.type)) === 'text' && (await A.page.inputValue('#login-pw')) === 'greșită');
     await A.page.click('form[data-form="login"] button[type="submit"]');
     await A.page.waitForSelector('.error');
     check('wrong password is refused with a message', (await A.page.textContent('.error')).includes('nu sunt corecte'));
@@ -283,6 +285,10 @@ const tabs = (page) => page.$$eval('.tab', (x) => x.map((e) => e.textContent.tri
     await A.page.click('[data-to="options"]');
     await A.page.click('[data-to="accounts"]');
     await A.page.waitForSelector('.acc-row');
+    await A.page.click('[data-act="gen-password"][data-for="acc-pw"]');
+    const made = await A.page.inputValue('#acc-pw');
+    await A.page.locator('form[data-form="new-account"]').screenshot({ path: `${OUT}/c2a-new-account-form.png` });
+    check('“Generează” makes an easy password', /^[a-z]+-[a-z]+-\d\d$/.test(made) && made.length >= 8, made);
     for (const [name, loginId, pw, role] of [
       ['Ana (stagiar)', 'ana.stagiar', 'parola-ana', 'coach'],
       ['Ion (părinte)', 'ion.parinte', 'parola-ion', 'viewer'],
@@ -294,6 +300,9 @@ const tabs = (page) => page.$$eval('.tab', (x) => x.map((e) => e.textContent.tri
       await A.page.click('form[data-form="new-account"] button[type="submit"]');
       await A.page.waitForSelector('form[data-form="new-account"] .notice');
     }
+    const cred = await A.page.textContent('.cred-list');
+    check('the new login and password are shown to hand over', cred.includes('ion.parinte') && cred.includes('parola-ion'), cred);
+    check('the login details can be copied', (await A.page.inputValue('#cred-out')).includes('Utilizator: ion.parinte'));
     await A.page.waitForFunction(() => document.querySelectorAll('.acc-row').length === 3);
     await A.page.screenshot({ path: `${OUT}/c2-accounts.png`, fullPage: true });
     check('admin creates a coach and a viewer with usernames', db.profiles.find((p) => p.email === 'ana.stagiar@cont.royalclub.ro')?.role === 'coach' && db.profiles.find((p) => p.email === 'ion.parinte@cont.royalclub.ro')?.role === 'viewer');
@@ -301,17 +310,20 @@ const tabs = (page) => page.$$eval('.tab', (x) => x.map((e) => e.textContent.tri
     check('accounts are made by the database, not by public sign-up', signUps === 0, `signUps=${signUps}`);
 
     // The parent forgot the password: the admin gives a new one.
-    await A.page.click('.acc-row:has-text("Ion") [data-act="toggle-set-password"]');
-    await A.page.fill('.acc-row:has-text("Ion") input[name="password"]', 'scurt');
-    await A.page.click('.acc-row:has-text("Ion") form button[type="submit"]');
-    await A.page.waitForSelector('.acc-row:has-text("Ion") .error');
-    await A.page.fill('.acc-row:has-text("Ion") input[name="password"]', 'parola-noua-ion');
-    await A.page.click('.acc-row:has-text("Ion") form button[type="submit"]');
-    await A.page.waitForSelector('.acc-row:has-text("Ion") .notice');
+    await A.page.click('.acc-row:has-text("ion.parinte") [data-act="toggle-set-password"]');
+    await A.page.fill('.acc-row:has-text("ion.parinte") input[name="password"]', 'scurt');
+    await A.page.click('.acc-row:has-text("ion.parinte") form button[type="submit"]');
+    await A.page.waitForSelector('.acc-row:has-text("ion.parinte") .error');
+    await A.page.fill('.acc-row:has-text("ion.parinte") input[name="password"]', 'parola-noua-ion');
+    await A.page.click('.acc-row:has-text("ion.parinte") form button[type="submit"]');
+    await A.page.waitForSelector('.acc-row:has-text("ion.parinte") .notice');
     check('admin sets a new password for a parent', db.users.find((u) => u.email === 'ion.parinte@cont.royalclub.ro').password === 'parola-noua-ion');
-    await A.page.screenshot({ path: `${OUT}/c2b-new-password.png`, fullPage: true });
+    await A.page.locator('.acc-row:has-text("ion.parinte")').screenshot({ path: `${OUT}/c2b-new-password.png` });
 
     // ------------------------------------------------ coach
+    // Ana used the app without login before: one session held, one note.
+    await C.page.goto(BASE);
+    await C.page.evaluate(() => localStorage.setItem('royalclub.v1', JSON.stringify({ plans: [], players: [{ id: 'old-p', name: 'Radu', number: '', group: '', about: '', archived: false, createdAt: 1 }], notes: [{ id: 'old-n', playerId: 'old-p', text: 'Pase bune', createdAt: 2 }], runs: [], activities: [], settings: { lang: 'ro' } })));
     await login(C.page, 'ana.stagiar', 'parola-ana');
     check('coach sees the club plan', (await C.page.textContent('.next-card h2')) === 'U7 · Marți');
     check('coach has a Players tab', (await tabs(C.page)).includes('Copii'));
@@ -321,6 +333,10 @@ const tabs = (page) => page.$$eval('.tab', (x) => x.map((e) => e.textContent.tri
     await C.page.screenshot({ path: `${OUT}/c3-coach-plan.png`, fullPage: true });
     await C.page.click('.tab >> nth=2');
     check('coach cannot add activities', (await C.page.$('[data-act="new-activity"]')) === null);
+    await C.page.click('[data-to="options"]');
+    const card = await C.page.textContent('#device-card').catch(() => '');
+    check('coach is told about data left on the phone and can save it as a file', card.includes('Notițe: 1') && (await C.page.$('#device-card [data-act="export-device"]')) !== null && (await C.page.$('#device-card [data-act="upload-device"]')) === null, card.replace(/\s+/g, ' ').slice(0, 120));
+    await C.page.screenshot({ path: `${OUT}/c3b-coach-device.png`, fullPage: true });
     await C.page.click('.tab >> nth=3');
     check('coach cannot add players', (await C.page.$('form[data-form="add-player"]')) === null);
     await C.page.click('.list-row:has-text("Andrei")');
@@ -376,6 +392,14 @@ const tabs = (page) => page.$$eval('.tab', (x) => x.map((e) => e.textContent.tri
     });
     await settled(A.page);
     check('offline edit is sent when back online', myPlan().data.name === 'U7 · Marți (offline)');
+
+    // ------------------------------------------------ admin sends the phone's old data to the club
+    await A.page.evaluate(() => localStorage.setItem('royalclub.v1', JSON.stringify({ plans: [], players: [{ id: 'old-a', name: 'Vechi', number: '', group: '', about: '', archived: false, createdAt: 1 }], notes: [], runs: [], activities: [], settings: { lang: 'ro' } })));
+    await A.page.click('[data-to="options"]');
+    await A.page.click('#device-card [data-act="upload-device"]');
+    await until(() => db.players.some((p) => p.data.name === 'Vechi'));
+    check('admin sends the phone’s old data to the club', db.players.some((p) => p.data.name === 'Vechi'));
+    check('the phone remembers it was sent', (await A.page.textContent('#device-card')).includes('Trimise în club'));
 
     // ------------------------------------------------ admin switches the coach off
     await A.page.click('[data-to="options"]');

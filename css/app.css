@@ -812,6 +812,57 @@ button.card:hover {
   letter-spacing: 0.02em;
   padding: 0;
 }
+.field > label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+  letter-spacing: 0.02em;
+}
+.pw-row {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+.pw-row input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.pw-row .btn {
+  flex: 0 0 auto;
+}
+.cred {
+  gap: 10px;
+}
+.cred .notice {
+  margin: 0;
+}
+.cred-list {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 14px;
+  margin: 0;
+}
+.cred-list > div {
+  display: contents;
+}
+.cred-list dt {
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.cred-list dd {
+  margin: 0;
+  font-weight: 700;
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  word-break: break-all;
+}
+.sr-copy {
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
 .field-row {
   display: flex;
   gap: 12px;

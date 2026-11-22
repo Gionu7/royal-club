@@ -204,3 +204,27 @@ test('the old starter session is removed once, only if nobody changed or ran it'
   S.removeStarterPlan(s);
   assert.equal(s.plans.length, 1);
 });
+
+test('a phone with only the untouched club session has nothing to upload', () => {
+  const s = S.addClubPlans(S.emptyState('ro'));
+  assert.equal(S.deviceSummary(s).total, 0);
+  s.plans[0].updatedAt += 1000;
+  assert.equal(S.deviceSummary(s).plans, 1);
+  S.addPlayer(s, { name: 'Maria' });
+  assert.deepEqual(S.deviceSummary(s), { runs: 0, notes: 0, players: 1, plans: 1, activities: 0, total: 2 });
+});
+
+test('merging a backup or old phone adds new items and never undoes newer changes', () => {
+  const club = S.emptyState('ro');
+  club.plans.push({ id: 'p1', name: 'Club, edited later', blocks: [], updatedAt: 2000 });
+  club.plans.push({ id: 'p2', name: 'Old in club', blocks: [], updatedAt: 1000 });
+  const phone = S.emptyState('ro');
+  phone.plans.push({ id: 'p1', name: 'Phone, older', blocks: [], updatedAt: 1500 });
+  phone.plans.push({ id: 'p2', name: 'Newer on the phone', blocks: [], updatedAt: 3000 });
+  phone.plans.push({ id: 'p3', name: 'Only on the phone', blocks: [], updatedAt: 10 });
+  const n = S.mergeInto(club, phone);
+  assert.equal(n, 2);
+  const names = Object.fromEntries(club.plans.map((p) => [p.id, p.name]));
+  assert.deepEqual(names, { p1: 'Club, edited later', p2: 'Newer on the phone', p3: 'Only on the phone' });
+  assert.equal(S.mergeInto(club, phone), 0, 'merging the same data again changes nothing');
+});

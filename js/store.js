@@ -180,25 +180,48 @@ export function loadDeviceData() {
     const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
     if (!raw) return null;
     const s = normalize(raw, 'ro');
-    const count = s.plans.length + s.players.length + s.runs.length + s.notes.length + s.activities.length;
-    return count ? s : null;
+    return deviceSummary(s).total ? s : null;
   } catch {
     return null;
   }
 }
 
-/** Adds items from another state (a backup, or this device's old data); same ids are replaced. */
+/**
+ * What a phone holds that is worth keeping, by kind. A club session (CLUB_PLANS)
+ * nobody changed does not count: every phone got one.
+ */
+export function deviceSummary(s) {
+  const club = new Map(CLUB_PLANS.map((p) => [p.id, p]));
+  const plans = (s.plans || []).filter((p) => !club.has(p.id) || (p.updatedAt || 0) > (club.get(p.id).updatedAt || 0)).length;
+  const out = { runs: (s.runs || []).length, notes: (s.notes || []).length, players: (s.players || []).length, plans, activities: (s.activities || []).length };
+  out.total = out.runs + out.notes + out.players + out.plans + out.activities;
+  return out;
+}
+
+const stamp = (x) => Number(x?.updatedAt || x?.endedAt || x?.createdAt || x?.startedAt || x?.ts || 0);
+
+/**
+ * Adds items from another state (a backup, or this device's old data). An item
+ * with the same id is replaced only by a newer copy, so an old phone or file
+ * never undoes later changes. Returns how many items were added or updated.
+ */
 export function mergeInto(state, other) {
   let n = 0;
   for (const k of ['activities', 'plans', 'players', 'notes', 'runs']) {
     const byId = new Map(state[k].map((x) => [x.id, x]));
     for (const item of other[k] || []) {
+      const have = byId.get(item.id);
+      if (have && (stamp(have) >= stamp(item) || stable(have) === stable(item))) continue;
       byId.set(item.id, item);
       n++;
     }
     state[k] = [...byId.values()];
   }
   return n;
+}
+
+function stable(v) {
+  return JSON.stringify(v, (_, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
 }
 
 let saveTimer = null;
